@@ -1,0 +1,217 @@
+.section .text
+
+.equ SFS_MAGIC #0x53465321
+.equ SFS_BASE_DEFAULT #0x00200000
+
+fs_init:
+    mov %esi, SFS_BASE_DEFAULT
+    mov %eax, [%esi]
+    cmp %eax, SFS_MAGIC
+    je .ok
+
+    mov [fs_ok], #0
+    mov %esi, msg_fs_bad
+    mov %bl, #0x4F
+    call vga_print
+    ret
+
+.ok:
+    mov [fs_base], %esi
+    mov %eax, [%esi + #4]
+    mov [fs_file_count], %eax
+    mov [fs_ok], #1
+
+    mov %esi, msg_fs_ok
+    mov %bl, #0x0A
+    call vga_print
+    ret
+
+fs_list:
+    mov %eax, [fs_ok]
+    cmp %eax, #0
+    je .done
+
+    mov %ebx, #0
+.loop:
+    cmp %ebx, [fs_file_count]
+    jae .done
+
+    push %ebx
+    call fs_entry_ptr
+    mov %esi, %eax
+    mov %bl, #0x0E
+    call vga_print
+    mov %esi, fs_msg_nl
+    call vga_print
+    pop %ebx
+
+    inc %ebx
+    jmp .loop
+.done:
+    ret
+
+fs_open:
+    ;; ESI = zero-terminated file name
+    mov [fs_query_name], %esi
+
+    mov %eax, [fs_ok]
+    cmp %eax, #0
+    je .not_found
+
+    mov %ebx, #0
+.scan:
+    cmp %ebx, [fs_file_count]
+    jae .not_found
+
+    push %ebx
+    call fs_entry_ptr
+    mov %edi, %eax
+    mov %esi, [fs_query_name]
+    call fs_strcmp
+    pop %ebx
+
+    cmp %eax, #1
+    je .found
+
+    inc %ebx
+    jmp .scan
+
+.found:
+    mov %eax, %ebx
+    ret
+
+.not_found:
+    mov %eax, #0xFFFFFFFF
+    ret
+
+fs_read:
+    ;; EAX = descriptor, EBX = dst buffer, ECX = max bytes
+    cmp %eax, #0xFFFFFFFF
+    je .fail
+
+    mov %edx, %eax
+    mov %eax, %edx
+    call fs_entry_ptr
+    mov %edi, %eax
+
+    mov %eax, [%edi + #36]
+    cmp %eax, %ecx
+    jbe .size_ok
+    mov %eax, %ecx
+.size_ok:
+    mov [fs_copy_count], %eax
+
+    mov %esi, [fs_base]
+    mov %edx, [%edi + #32]
+    add %esi, %edx
+
+    mov %edi, %ebx
+    mov %ecx, [fs_copy_count]
+    cld
+    rep movsb
+
+    mov %eax, [fs_copy_count]
+    ret
+
+.fail:
+    xor %eax, %eax
+    ret
+
+fs_stat:
+    ;; ESI = file name, returns size in EAX or 0
+    call fs_open
+    cmp %eax, #0xFFFFFFFF
+    je .none
+
+    call fs_entry_ptr
+    mov %eax, [%eax + #36]
+    ret
+.none:
+    xor %eax, %eax
+    ret
+
+fs_cat:
+    ;; ESI = file name
+    call fs_open
+    cmp %eax, #0xFFFFFFFF
+    je .missing
+
+    mov %ebx, fs_read_buffer
+    mov %ecx, #255
+    call fs_read
+
+    mov %edi, fs_read_buffer
+    add %edi, %eax
+    mov %al, #0
+    mov [%edi], %al
+
+    mov %esi, fs_read_buffer
+    mov %bl, #0x07
+    call vga_print
+    mov %esi, fs_msg_nl
+    call vga_print
+    ret
+
+.missing:
+    mov %esi, msg_file_missing
+    mov %bl, #0x4F
+    call vga_print
+    ret
+
+fs_entry_ptr:
+    ;; EAX = index -> EAX = pointer to 64-byte entry
+    mov %edx, %eax
+    shl %edx, #6
+    mov %eax, [fs_base]
+    add %eax, #512
+    add %eax, %edx
+    ret
+
+fs_strcmp:
+    ;; ESI vs EDI, returns EAX=1 if equal
+.next:
+    mov %al, [%esi]
+    mov %dl, [%edi]
+    cmp %al, %dl
+    jne .no
+    cmp %al, #0
+    je .yes
+    inc %esi
+    inc %edi
+    jmp .next
+
+.yes:
+    mov %eax, #1
+    ret
+
+.no:
+    xor %eax, %eax
+    ret
+
+.section .data
+fs_base:
+    .dd SFS_BASE_DEFAULT
+
+fs_file_count:
+    .dd #0
+
+fs_ok:
+    .dd #0
+
+fs_query_name:
+    .dd #0
+
+fs_copy_count:
+    .dd #0
+
+fs_read_buffer:
+    .times 256 .db #0
+
+msg_fs_ok:
+    .db "SovietFS mounted", #0x0A, #0
+msg_fs_bad:
+    .db "SovietFS mount failed", #0x0A, #0
+msg_file_missing:
+    .db "file not found", #0x0A, #0
+fs_msg_nl:
+    .db #0x0A, #0

@@ -1,0 +1,87 @@
+.section .text
+
+syscall_init:
+    ret
+
+syscall_handler:
+    cmp %eax, #0x01
+    je .sys_write
+    cmp %eax, #0x02
+    je .sys_read
+    cmp %eax, #0x03
+    je .sys_exit
+    cmp %eax, #0x04
+    je .sys_sleep
+    cmp %eax, #0x05
+    je .sys_alloc
+    cmp %eax, #0x06
+    je .sys_free
+    cmp %eax, #0x07
+    je .sys_spawn
+    cmp %eax, #0x08
+    je .sys_gettime
+
+    mov %eax, #0xFFFFFFFF
+    ret
+
+.sys_write:
+    mov %esi, %ebx
+    mov %bl, %cl
+    call vga_print
+    xor %eax, %eax
+    ret
+
+.sys_read:
+    mov %edi, %ebx
+    xor %edx, %edx
+    cmp %ecx, #0
+    je .read_done
+    dec %ecx
+.read_loop:
+    call kb_read_char
+    cmp %al, #13
+    je .read_done
+    mov [%edi], %al
+    inc %edi
+    inc %edx
+    cmp %edx, %ecx
+    jb .read_loop
+
+.read_done:
+    mov %al, #0
+    mov [%edi], %al
+    mov %eax, %edx
+    ret
+
+.sys_exit:
+    call task_current_id
+    call task_kill
+    xor %eax, %eax
+    ret
+
+.sys_sleep:
+    call sleep
+    xor %eax, %eax
+    ret
+
+.sys_alloc:
+    cmp %ebx, #0
+    je .alloc_fail
+    call pmm_alloc_frame
+    ret
+.alloc_fail:
+    xor %eax, %eax
+    ret
+
+.sys_free:
+    call pmm_free_frame
+    xor %eax, %eax
+    ret
+
+.sys_spawn:
+    call task_create
+    ret
+
+.sys_gettime:
+    call pit_get_ticks
+    ret

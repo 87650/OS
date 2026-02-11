@@ -1,0 +1,104 @@
+.bits 32
+.org #0x00100000
+
+.section .text
+kernel_entry:
+    cli
+
+    mov %ax, #0x10
+    mov %ds, %ax
+    mov %es, %ax
+    mov %fs, %ax
+    mov %gs, %ax
+    mov %ss, %ax
+
+    mov %esp, #0x0017F000
+
+    call vga_clear
+    mov %esi, msg_boot
+    mov %bl, #0x0A
+    call vga_print
+
+    call pic_init
+    mov %esi, km_mark_1
+    mov %bl, #0x0E
+    call vga_print
+
+    call idt_init
+    mov %esi, km_mark_2
+    mov %bl, #0x0E
+    call vga_print
+
+    call pit_init
+    mov %esi, km_mark_3
+    mov %bl, #0x0E
+    call vga_print
+
+    call keyboard_init
+    mov %esi, km_mark_4
+    mov %bl, #0x0E
+    call vga_print
+
+    call memory_init
+    mov %esi, km_mark_5
+    mov %bl, #0x0E
+    call vga_print
+
+    call scheduler_init
+    mov %esi, km_mark_6
+    mov %bl, #0x0E
+    call vga_print
+
+    call syscall_init
+    mov %esi, km_mark_7
+    mov %bl, #0x0E
+    call vga_print
+
+    call fs_init
+    mov %esi, km_mark_8
+    mov %bl, #0x0E
+    call vga_print
+
+    sti
+    mov %esi, km_mark_9
+    mov %bl, #0x0E
+    call vga_print
+
+    call shell_start
+
+kernel_hang:
+    hlt
+    jmp kernel_hang
+
+.section .data
+msg_boot:
+    .db "SovietOS kernel initialized", #0x0A, #0
+km_mark_1:
+    .db "K1", #0x0A, #0
+km_mark_2:
+    .db "K2", #0x0A, #0
+km_mark_3:
+    .db "K3", #0x0A, #0
+km_mark_4:
+    .db "K4", #0x0A, #0
+km_mark_5:
+    .db "K5", #0x0A, #0
+km_mark_6:
+    .db "K6", #0x0A, #0
+km_mark_7:
+    .db "K7", #0x0A, #0
+km_mark_8:
+    .db "K8", #0x0A, #0
+km_mark_9:
+    .db "K9", #0x0A, #0
+
+.include "vga.sasm"
+.include "idt.sasm"
+.include "pic.sasm"
+.include "pit.sasm"
+.include "keyboard.sasm"
+.include "memory.sasm"
+.include "scheduler.sasm"
+.include "syscall.sasm"
+.include "fs.sasm"
+.include "svsh_kernel.sasm"

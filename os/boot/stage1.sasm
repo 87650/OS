@@ -1,0 +1,72 @@
+;; SovietOS stage1 bootloader (MBR)
+.bits 16
+.org #0x7C00
+
+.equ STAGE2_SECTORS #15
+
+start:
+    cli
+    xor %ax, %ax
+    mov %ds, %ax
+    mov %es, %ax
+    mov %ss, %ax
+    mov %sp, #0x7C00
+    sti
+
+    mov [boot_drive], %dl
+
+    mov %si, msg_boot
+    call bios_print
+    call load_stage2
+
+    jmp #0x7E00
+
+load_stage2:
+    pusha
+    mov %ah, #0x02
+    mov %al, STAGE2_SECTORS
+    mov %ch, #0x00
+    mov %cl, #0x02
+    mov %dh, #0x00
+    mov %dl, [boot_drive]
+    mov %bx, #0x7E00
+    int #0x13
+    jb .disk_error
+    popa
+    ret
+
+.disk_error:
+    popa
+    mov %si, msg_disk_error
+    call bios_print
+
+hang:
+    hlt
+    jmp hang
+
+bios_print:
+    pusha
+.print_loop:
+    lodsb
+    cmp %al, #0
+    je .done
+    mov %ah, #0x0E
+    mov %bh, #0x00
+    mov %bl, #0x07
+    int #0x10
+    jmp .print_loop
+.done:
+    popa
+    ret
+
+boot_drive:
+    .db #0
+
+msg_boot:
+    .db "SovietOS stage1: loading stage2...", #0x0D, #0x0A, #0
+
+msg_disk_error:
+    .db "Disk read error in stage1", #0x0D, #0x0A, #0
+
+.pad #510
+.dw #0xAA55

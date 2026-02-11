@@ -1,0 +1,216 @@
+.section .text
+
+.equ VGA_BASE #0x000B8000
+.equ VGA_COLS #80
+.equ VGA_ROWS #25
+.equ VGA_SIZE #2000
+
+vga_clear:
+    pusha
+    mov %edi, VGA_BASE
+    mov %ecx, VGA_SIZE
+    mov %ax, #0x0720
+.clear_loop:
+    mov [%edi], %ax
+    add %edi, #2
+    dec %ecx
+    jnz .clear_loop
+
+    mov [vga_cursor], #0
+    call vga_hw_cursor
+    popa
+    ret
+
+vga_putchar:
+    pusha
+    cmp %al, #0
+    je .done
+
+    cmp %al, #0x0A
+    je .newline
+
+    mov %edi, [vga_cursor]
+    shl %edi, #1
+    add %edi, VGA_BASE
+    mov [%edi], %al
+    mov [%edi + #1], %bl
+
+    mov %eax, [vga_cursor]
+    inc %eax
+    mov [vga_cursor], %eax
+    call vga_scroll
+    call vga_hw_cursor
+    jmp .done
+
+.newline:
+    mov %eax, [vga_cursor]
+    xor %edx, %edx
+    mov %ecx, VGA_COLS
+    div %ecx
+    inc %eax
+    mul %ecx
+    mov [vga_cursor], %eax
+    call vga_scroll
+    call vga_hw_cursor
+
+.done:
+    popa
+    ret
+
+vga_print:
+    pusha
+    cld
+.next_char:
+    lodsb
+    cmp %al, #0
+    je .done
+    call vga_putchar
+    jmp .next_char
+.done:
+    popa
+    ret
+
+vga_print_hex:
+    pusha
+    mov %edi, %eax
+    mov %esi, hex_buffer
+    add %esi, #8
+    xor %edx, %edx
+    mov [%esi], %dl
+    dec %esi
+    mov %ecx, #8
+    mov %eax, %edi
+
+.hex_loop:
+    mov %edx, %eax
+    and %edx, #0x0F
+    cmp %dl, #10
+    jb .digit
+    add %dl, #55
+    jmp .store
+.digit:
+    add %dl, #48
+.store:
+    mov [%esi], %dl
+    shr %eax, #4
+    dec %esi
+    dec %ecx
+    jnz .hex_loop
+
+    mov %esi, hex_buffer
+    call vga_print
+
+    popa
+    ret
+
+vga_print_dec:
+    pusha
+    mov %edi, dec_buffer
+    add %edi, #11
+    mov %al, #0
+    mov [%edi], %al
+
+    cmp %eax, #0
+    jne .convert
+    dec %edi
+    mov %al, #48
+    mov [%edi], %al
+    jmp .print
+
+.convert:
+    mov %ecx, #10
+.dec_loop:
+    xor %edx, %edx
+    div %ecx
+    add %dl, #48
+    dec %edi
+    mov [%edi], %dl
+    cmp %eax, #0
+    jne .dec_loop
+
+.print:
+    mov %esi, %edi
+    call vga_print
+
+    popa
+    ret
+
+vga_set_cursor:
+    pusha
+    ;; EAX = x, EBX = y
+    mov %edx, %eax
+    mov %eax, %ebx
+    mov %ecx, VGA_COLS
+    mul %ecx
+    add %eax, %edx
+    mov [vga_cursor], %eax
+    call vga_hw_cursor
+    popa
+    ret
+
+vga_scroll:
+    pusha
+    mov %eax, [vga_cursor]
+    cmp %eax, VGA_SIZE
+    jb .done
+
+    mov %esi, VGA_BASE
+    add %esi, #160
+    mov %edi, VGA_BASE
+    mov %ecx, #3840
+    cld
+    rep movsb
+
+    mov %edi, VGA_BASE
+    add %edi, #3840
+    mov %ecx, VGA_COLS
+.fill_tail:
+    mov %al, #0x20
+    mov [%edi], %al
+    mov %al, #0x07
+    mov [%edi + #1], %al
+    add %edi, #2
+    dec %ecx
+    jnz .fill_tail
+
+    mov %eax, [vga_cursor]
+    sub %eax, VGA_COLS
+    mov [vga_cursor], %eax
+
+.done:
+    popa
+    ret
+
+vga_hw_cursor:
+    pusha
+    mov %eax, [vga_cursor]
+
+    mov %dx, #0x3D4
+    mov %al, #0x0F
+    out %dx, %al
+
+    mov %dx, #0x3D5
+    mov %eax, [vga_cursor]
+    out %dx, %al
+
+    mov %dx, #0x3D4
+    mov %al, #0x0E
+    out %dx, %al
+
+    mov %dx, #0x3D5
+    mov %eax, [vga_cursor]
+    shr %eax, #8
+    out %dx, %al
+
+    popa
+    ret
+
+.section .data
+vga_cursor:
+    .dd #0
+
+hex_buffer:
+    .times 9 .db #0
+
+dec_buffer:
+    .times 12 .db #0

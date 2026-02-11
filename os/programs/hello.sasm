@@ -1,0 +1,18 @@
+.bits 32
+.org #0x00000000
+
+start:
+    mov %eax, #0x01
+    mov %ebx, msg
+    mov %ecx, #0x0A
+    int #0x80
+
+    mov %eax, #0x03
+    int #0x80
+
+halt:
+    hlt
+    jmp halt
+
+msg:
+    .db "Hello from SovietOS program", #0x0A, #0

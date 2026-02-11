@@ -1,0 +1,238 @@
+.section .text
+
+idt_init:
+    pusha
+
+    mov %edi, idt_table
+    xor %eax, %eax
+    mov %ecx, #512
+.clear:
+    mov [%edi], %eax
+    add %edi, #4
+    dec %ecx
+    jnz .clear
+
+    ;; CPU exceptions
+    mov %eax, #0
+    mov %ebx, isr0
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #6
+    mov %ebx, isr6
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #8
+    mov %ebx, isr8
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #13
+    mov %ebx, isr13
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #14
+    mov %ebx, isr14
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    ;; IRQs
+    mov %eax, #32
+    mov %ebx, irq0_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #33
+    mov %ebx, irq1_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #34
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #35
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #36
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #37
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #38
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #39
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #40
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #41
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #42
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #43
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #44
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #45
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #46
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    mov %eax, #47
+    mov %ebx, irq_generic_entry
+    mov %ecx, #0x0008
+    mov %edx, #0x8E
+    call idt_set_gate
+
+    ;; syscall int 0x80
+    mov %eax, #128
+    mov %ebx, int80_entry
+    mov %ecx, #0x0008
+    mov %edx, #0xEE
+    call idt_set_gate
+
+    lidt [idt_descriptor]
+
+    popa
+    ret
+
+idt_set_gate:
+    pusha
+    ;; EAX=index, EBX=handler, ECX=selector, DL=flags
+    mov %edi, %eax
+    shl %edi, #3
+    add %edi, idt_table
+
+    mov %ax, %bx
+    mov [%edi], %ax
+    mov [%edi + #2], %cx
+    mov %al, #0
+    mov [%edi + #4], %al
+    mov [%edi + #5], %dl
+    shr %ebx, #16
+    mov [%edi + #6], %bx
+
+    popa
+    ret
+
+kernel_panic:
+    cli
+    mov %bl, #0x4F
+    call vga_print
+.panic_halt:
+    hlt
+    jmp .panic_halt
+
+isr0:
+    mov %esi, msg_isr0
+    call kernel_panic
+
+isr6:
+    mov %esi, msg_isr6
+    call kernel_panic
+
+isr8:
+    mov %esi, msg_isr8
+    call kernel_panic
+
+isr13:
+    mov %esi, msg_isr13
+    call kernel_panic
+
+isr14:
+    mov %esi, msg_isr14
+    call kernel_panic
+
+irq0_entry:
+    call pit_irq_handler
+    iret
+
+irq1_entry:
+    call keyboard_irq_handler
+    iret
+
+irq_generic_entry:
+    ;; Send non-specific EOI to both PICs to handle spurious IRQs safely.
+    mov %al, #0x20
+    out #0xA0, %al
+    out #0x20, %al
+    iret
+
+int80_entry:
+    call syscall_handler
+    iret
+
+.section .data
+idt_descriptor:
+    .dw #2047
+    .dd idt_table
+
+idt_table:
+    .times 2048 .db #0
+
+msg_isr0:
+    .db "EXC #0 Division Error", #0x0A, #0
+msg_isr6:
+    .db "EXC #6 Invalid Opcode", #0x0A, #0
+msg_isr8:
+    .db "EXC #8 Double Fault", #0x0A, #0
+msg_isr13:
+    .db "EXC #13 General Protection Fault", #0x0A, #0
+msg_isr14:
+    .db "EXC #14 Page Fault", #0x0A, #0

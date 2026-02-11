@@ -1,0 +1,716 @@
+.section .text
+
+shell_start:
+    call svsh_splash
+
+main_shell_loop:
+    call svsh_prompt
+
+    mov %edi, svsh_line
+    call svsh_readline
+
+    mov %esi, svsh_line
+    mov %al, [%esi]
+    cmp %al, #0
+    je main_shell_loop
+
+    ;; help
+    mov %esi, svsh_line
+    mov %edi, cmd_help
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_help
+
+    ;; clear
+    mov %esi, svsh_line
+    mov %edi, cmd_clear
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_clear
+
+    ;; mem
+    mov %esi, svsh_line
+    mov %edi, cmd_mem
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_mem
+
+    ;; uptime
+    mov %esi, svsh_line
+    mov %edi, cmd_uptime
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_uptime
+
+    ;; ps
+    mov %esi, svsh_line
+    mov %edi, cmd_ps
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_ps
+
+    ;; ls
+    mov %esi, svsh_line
+    mov %edi, cmd_ls
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_ls
+
+    ;; halt
+    mov %esi, svsh_line
+    mov %edi, cmd_halt
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_halt
+
+    ;; reboot
+    mov %esi, svsh_line
+    mov %edi, cmd_reboot
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_reboot
+
+    ;; cpuinfo
+    mov %esi, svsh_line
+    mov %edi, cmd_cpuinfo
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_cpuinfo
+
+    ;; splash
+    mov %esi, svsh_line
+    mov %edi, cmd_splash
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_splash
+
+    ;; echo <text>
+    mov %esi, svsh_line
+    mov %edi, cmd_echo
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_echo
+
+    ;; cat <file>
+    mov %esi, svsh_line
+    mov %edi, cmd_cat
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_cat
+
+    ;; kill <id>
+    mov %esi, svsh_line
+    mov %edi, cmd_kill
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_kill
+
+    ;; color <fg> <bg>
+    mov %esi, svsh_line
+    mov %edi, cmd_color
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_color
+
+    ;; named color themes (workaround path)
+    mov %esi, svsh_line
+    mov %edi, cmd_color_green
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_green
+
+    mov %esi, svsh_line
+    mov %edi, cmd_color_amber
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_amber
+
+    mov %esi, svsh_line
+    mov %edi, cmd_color_cyan
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_cyan
+
+    mov %esi, svsh_line
+    mov %edi, cmd_color_red
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_red
+
+    mov %esi, svsh_line
+    mov %edi, cmd_color_white
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_white
+
+    mov %esi, svsh_line
+    mov %edi, cmd_color_inverse
+    call svsh_streq
+    cmp %eax, #1
+    je .cmd_color_inverse
+
+    ;; run <file>
+    mov %esi, svsh_line
+    mov %edi, cmd_run
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_run
+
+    ;; hexdump <file>
+    mov %esi, svsh_line
+    mov %edi, cmd_hexdump
+    call svsh_startswith
+    cmp %eax, #1
+    je .cmd_hexdump
+
+    mov %esi, msg_unknown
+    mov %bl, #0x4F
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_help:
+    mov %esi, msg_help
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_clear:
+    call vga_clear
+    jmp main_shell_loop
+
+.cmd_mem:
+    mov %esi, msg_mem
+    mov %bl, [svsh_color]
+    call vga_print
+    call pmm_get_free_count
+    shl %eax, #2
+    call vga_print_dec
+    mov %esi, msg_kb
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_uptime:
+    mov %esi, msg_uptime
+    mov %bl, [svsh_color]
+    call vga_print
+    call pit_get_ticks
+    call vga_print_dec
+    mov %esi, msg_ticks
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_ps:
+    call task_list
+    jmp main_shell_loop
+
+.cmd_ls:
+    call fs_list
+    jmp main_shell_loop
+
+.cmd_halt:
+    mov %esi, msg_halt
+    mov %bl, #0x4F
+    call vga_print
+.halt_loop:
+    cli
+    hlt
+    jmp .halt_loop
+
+.cmd_reboot:
+    mov %esi, msg_reboot
+    mov %bl, #0x4F
+    call vga_print
+    cli
+    lidt [svsh_null_idt]
+    int #0x03
+    hlt
+    jmp .cmd_reboot
+
+.cmd_cpuinfo:
+    mov %esi, msg_cpu
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_splash:
+    call svsh_splash
+    jmp main_shell_loop
+
+.cmd_echo:
+    mov %esi, svsh_line
+    call svsh_skip_word
+    mov %bl, [svsh_color]
+    call vga_print
+    mov %esi, msg_nl
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_cat:
+    mov %esi, svsh_line
+    call svsh_skip_word
+    call fs_cat
+    jmp main_shell_loop
+
+.cmd_kill:
+    mov %esi, svsh_line
+    call svsh_skip_word
+    call svsh_atoi
+    call task_kill
+    jmp main_shell_loop
+
+.cmd_color:
+    mov %esi, svsh_line
+    add %esi, #5
+
+    ;; skip spaces after "color"
+.color_skip_fg_spaces:
+    mov %dl, [%esi]
+    cmp %dl, #32
+    jne .color_arg_ready
+    inc %esi
+    jmp .color_skip_fg_spaces
+
+    ;; named themes: color green|amber|cyan|red|white|inverse
+.color_arg_ready:
+    mov %dl, [%esi]
+    cmp %dl, #48
+    jb .color_named
+    cmp %dl, #57
+    jbe .color_parse_fg
+
+.color_named:
+    push %esi
+    mov %edi, color_name_green
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_green
+
+    push %esi
+    mov %edi, color_name_amber
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_amber
+
+    push %esi
+    mov %edi, color_name_cyan
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_cyan
+
+    push %esi
+    mov %edi, color_name_red
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_red
+
+    push %esi
+    mov %edi, color_name_white
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_white
+
+    push %esi
+    mov %edi, color_name_inverse
+    call svsh_streq
+    pop %esi
+    cmp %eax, #1
+    je .cmd_color_inverse
+
+    mov %esi, msg_color_usage
+    mov %bl, #0x0F
+    call vga_print
+    jmp main_shell_loop
+
+    ;; parse numeric form: color <fg> <bg>
+.color_parse_fg:
+    xor %eax, %eax
+.color_fg_loop:
+    mov %dl, [%esi]
+    cmp %dl, #48
+    jb .color_fg_done
+    cmp %dl, #57
+    ja .color_fg_done
+    sub %dl, #48
+    xor %ebx, %ebx
+    mov %bl, %dl
+    mov %ecx, #10
+    mul %ecx
+    add %eax, %ebx
+    inc %esi
+    jmp .color_fg_loop
+
+.color_fg_done:
+    and %eax, #0x0F
+    mov [svsh_color_tmp], %al
+    mov [svsh_color_fg], %al
+
+    ;; parse bg (decimal), clamp to 0..15
+.color_skip_bg_spaces:
+    mov %dl, [%esi]
+    cmp %dl, #32
+    jne .color_parse_bg
+    inc %esi
+    jmp .color_skip_bg_spaces
+
+.color_parse_bg:
+    mov %dl, [%esi]
+    cmp %dl, #48
+    jb .color_bad_bg
+    cmp %dl, #57
+    ja .color_bad_bg
+
+    xor %eax, %eax
+.color_bg_loop:
+    mov %dl, [%esi]
+    cmp %dl, #48
+    jb .color_bg_done
+    cmp %dl, #57
+    ja .color_bg_done
+    sub %dl, #48
+    xor %ebx, %ebx
+    mov %bl, %dl
+    mov %ecx, #10
+    mul %ecx
+    add %eax, %ebx
+    inc %esi
+    jmp .color_bg_loop
+
+.color_bg_done:
+    and %eax, #0x0F
+    mov [svsh_color_bg], %al
+    mov %bl, [svsh_color_tmp]
+    shl %al, #4
+    or %bl, %al
+
+.store_color:
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.color_bad_bg:
+    mov %esi, msg_color_usage
+    mov %bl, #0x0F
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_color_green:
+    mov %bl, #0x0A
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_color_amber:
+    mov %bl, #0x0E
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_color_cyan:
+    mov %bl, #0x0B
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_color_red:
+    mov %bl, #0x0C
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_color_white:
+    mov %bl, #0x0F
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_color_inverse:
+    mov %bl, #0xF0
+    mov [svsh_color], %bl
+    jmp main_shell_loop
+
+.cmd_run:
+    mov %esi, msg_run
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+.cmd_hexdump:
+    mov %esi, msg_hexdump
+    mov %bl, [svsh_color]
+    call vga_print
+    jmp main_shell_loop
+
+svsh_prompt:
+    mov %esi, msg_prompt_head
+    mov %bl, [svsh_color]
+    call vga_print
+
+    call pmm_get_free_count
+    shl %eax, #2
+    call vga_print_dec
+
+    mov %esi, msg_prompt_mid
+    mov %bl, [svsh_color]
+    call vga_print
+
+    call pit_get_ticks
+    call vga_print_dec
+
+    mov %esi, msg_prompt_tail
+    mov %bl, [svsh_color]
+    call vga_print
+    ret
+
+svsh_readline:
+    ;; EDI = destination
+    mov %ecx, #0
+.read:
+    call kb_read_char
+
+    cmp %al, #13
+    je .done
+
+    cmp %al, #8
+    je .backspace
+
+    cmp %ecx, #127
+    jae .read
+
+    mov [%edi], %al
+    inc %edi
+    inc %ecx
+
+    mov %bl, [svsh_color]
+    call vga_putchar
+    jmp .read
+
+.backspace:
+    cmp %ecx, #0
+    je .read
+    dec %ecx
+    dec %edi
+    mov %al, #0
+    mov [%edi], %al
+    jmp .read
+
+.done:
+    mov %al, #0
+    mov [%edi], %al
+
+    mov %al, #0x0A
+    mov %bl, [svsh_color]
+    call vga_putchar
+
+    mov %eax, %ecx
+    ret
+
+svsh_streq:
+    ;; ESI == EDI ? EAX=1/0
+.loop:
+    mov %al, [%esi]
+    mov %dl, [%edi]
+    cmp %al, %dl
+    jne .no
+    cmp %al, #0
+    je .yes
+    inc %esi
+    inc %edi
+    jmp .loop
+.yes:
+    mov %eax, #1
+    ret
+.no:
+    xor %eax, %eax
+    ret
+
+svsh_startswith:
+    ;; ESI starts with EDI + space/end ? EAX=1/0
+.loop:
+    mov %al, [%edi]
+    cmp %al, #0
+    je .check_boundary
+    mov %dl, [%esi]
+    cmp %dl, %al
+    jne .no
+    inc %esi
+    inc %edi
+    jmp .loop
+
+.check_boundary:
+    mov %al, [%esi]
+    cmp %al, #0
+    je .yes
+    cmp %al, #32
+    je .yes
+    jmp .no
+
+.yes:
+    mov %eax, #1
+    ret
+
+.no:
+    xor %eax, %eax
+    ret
+
+svsh_skip_word:
+    ;; ESI points to command line, return ESI at next arg
+.skip_nonspace:
+    mov %al, [%esi]
+    cmp %al, #0
+    je .done
+    cmp %al, #32
+    je .skip_space
+    inc %esi
+    jmp .skip_nonspace
+
+.skip_space:
+    mov %al, [%esi]
+    cmp %al, #32
+    jne .done
+    inc %esi
+    jmp .skip_space
+
+.done:
+    ret
+
+svsh_atoi:
+    ;; ESI -> unsigned decimal, returns EAX
+    xor %eax, %eax
+.loop:
+    mov %dl, [%esi]
+    cmp %dl, #48
+    jb .done
+    cmp %dl, #57
+    ja .done
+
+    sub %dl, #48
+    xor %ebx, %ebx
+    mov %bl, %dl
+    mov %ecx, #10
+    mul %ecx
+    add %eax, %ebx
+
+    inc %esi
+    jmp .loop
+
+.done:
+    ret
+
+svsh_splash:
+    mov %esi, msg_splash
+    mov %bl, #0x0B
+    call vga_print
+    ret
+
+.section .data
+svsh_null_idt:
+    .dw #0
+    .dd #0
+
+svsh_color:
+    .db #0x0F
+svsh_color_tmp:
+    .db #0x0F
+svsh_color_fg:
+    .db #0
+svsh_color_bg:
+    .db #0
+
+svsh_line:
+    .times 128 .db #0
+
+cmd_help:
+    .db "help", #0
+cmd_clear:
+    .db "clear", #0
+cmd_echo:
+    .db "echo", #0
+cmd_color:
+    .db "color", #0
+cmd_color_green:
+    .db "color green", #0
+cmd_color_amber:
+    .db "color amber", #0
+cmd_color_cyan:
+    .db "color cyan", #0
+cmd_color_red:
+    .db "color red", #0
+cmd_color_white:
+    .db "color white", #0
+cmd_color_inverse:
+    .db "color inverse", #0
+color_name_green:
+    .db "green", #0
+color_name_amber:
+    .db "amber", #0
+color_name_cyan:
+    .db "cyan", #0
+color_name_red:
+    .db "red", #0
+color_name_white:
+    .db "white", #0
+color_name_inverse:
+    .db "inverse", #0
+cmd_mem:
+    .db "mem", #0
+cmd_uptime:
+    .db "uptime", #0
+cmd_ps:
+    .db "ps", #0
+cmd_kill:
+    .db "kill", #0
+cmd_ls:
+    .db "ls", #0
+cmd_cat:
+    .db "cat", #0
+cmd_hexdump:
+    .db "hexdump", #0
+cmd_reboot:
+    .db "reboot", #0
+cmd_halt:
+    .db "halt", #0
+cmd_run:
+    .db "run", #0
+cmd_cpuinfo:
+    .db "cpuinfo", #0
+cmd_splash:
+    .db "splash", #0
+
+msg_prompt_head:
+    .db "SovietOS v0.1 | Mem: ", #0
+msg_prompt_mid:
+    .db " KB free | Uptime: ", #0
+msg_prompt_tail:
+    .db " ticks", #0x0A, "svsh> ", #0
+
+msg_unknown:
+    .db "Unknown command", #0x0A, #0
+msg_help:
+    .db "help clear echo color mem uptime ps kill ls cat hexdump reboot halt run cpuinfo splash", #0x0A, #0
+msg_mem:
+    .db "Free memory: ", #0
+msg_kb:
+    .db " KB", #0x0A, #0
+msg_uptime:
+    .db "Uptime: ", #0
+msg_ticks:
+    .db " ticks", #0x0A, #0
+msg_halt:
+    .db "System halted", #0x0A, #0
+msg_reboot:
+    .db "Rebooting...", #0x0A, #0
+msg_cpu:
+    .db "CPU: i386-compatible (CPUID stub)", #0x0A, #0
+msg_run:
+    .db "run: loader stub", #0x0A, #0
+msg_hexdump:
+    .db "hexdump: not implemented yet", #0x0A, #0
+msg_color_usage:
+    .db "usage: color <fg 0-15> <bg 0-15> | color green|amber|cyan|red|white|inverse", #0x0A, #0
+msg_nl:
+    .db #0x0A, #0
+msg_splash:
+    .db "==============================", #0x0A
+    .db "      S O V I E T O S         ", #0x0A
+    .db "==============================", #0x0A, #0

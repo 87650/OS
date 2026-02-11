@@ -1,0 +1,162 @@
+.section .text
+
+.equ PMM_MAX_FRAMES #4096
+.equ PMM_RESERVED_FRAMES #256
+
+memory_init:
+    pusha
+
+    mov %edi, pmm_bitmap
+    mov %ecx, #512
+    mov %al, #0
+.clear_bitmap:
+    mov [%edi], %al
+    inc %edi
+    dec %ecx
+    jnz .clear_bitmap
+
+    mov %eax, #0
+    mov %ecx, PMM_RESERVED_FRAMES
+.reserve_low:
+    push %eax
+    call pmm_mark_used
+    pop %eax
+    inc %eax
+    dec %ecx
+    jnz .reserve_low
+
+    mov %eax, PMM_MAX_FRAMES
+    sub %eax, PMM_RESERVED_FRAMES
+    mov [pmm_free_count], %eax
+
+    popa
+    ret
+
+pmm_mark_used:
+    ;; EAX = frame index
+    pusha
+    mov %ebx, %eax
+    shr %ebx, #3
+    mov %ecx, %eax
+    and %ecx, #7
+
+    mov %esi, pmm_bitmap
+    add %esi, %ebx
+
+    mov %dl, [%esi]
+    mov %al, #1
+    shl %al, %cl
+    or %dl, %al
+    mov [%esi], %dl
+
+    popa
+    ret
+
+pmm_mark_free:
+    ;; EAX = frame index
+    pusha
+    mov %ebx, %eax
+    shr %ebx, #3
+    mov %ecx, %eax
+    and %ecx, #7
+
+    mov %esi, pmm_bitmap
+    add %esi, %ebx
+
+    mov %dl, [%esi]
+    mov %al, #1
+    shl %al, %cl
+    not %al
+    and %dl, %al
+    mov [%esi], %dl
+
+    popa
+    ret
+
+pmm_is_used:
+    ;; EAX = frame index, returns EAX {0,1}
+    pusha
+    mov %ebx, %eax
+    shr %ebx, #3
+    mov %ecx, %eax
+    and %ecx, #7
+
+    mov %esi, pmm_bitmap
+    add %esi, %ebx
+
+    mov %dl, [%esi]
+    mov %al, #1
+    shl %al, %cl
+    and %dl, %al
+    cmp %dl, #0
+    je .free
+    mov %eax, #1
+    mov [pmm_tmp_ret], %eax
+    jmp .done
+
+.free:
+    xor %eax, %eax
+    mov [pmm_tmp_ret], %eax
+.done:
+    popa
+    mov %eax, [pmm_tmp_ret]
+    ret
+
+pmm_alloc_frame:
+    ;; returns frame physical address in EAX, or 0 on failure
+    mov %eax, #0
+.scan:
+    cmp %eax, PMM_MAX_FRAMES
+    jae .no_mem
+
+    push %eax
+    call pmm_is_used
+    mov %edx, %eax
+    pop %eax
+
+    cmp %edx, #0
+    jne .next
+
+    push %eax
+    call pmm_mark_used
+    pop %eax
+
+    mov %ecx, [pmm_free_count]
+    dec %ecx
+    mov [pmm_free_count], %ecx
+
+    shl %eax, #12
+    ret
+
+.next:
+    inc %eax
+    jmp .scan
+
+.no_mem:
+    xor %eax, %eax
+    ret
+
+pmm_free_frame:
+    ;; EBX = physical address
+    mov %eax, %ebx
+    shr %eax, #12
+    call pmm_mark_free
+
+    mov %ecx, [pmm_free_count]
+    inc %ecx
+    mov [pmm_free_count], %ecx
+    ret
+
+pmm_get_free_count:
+    mov %eax, [pmm_free_count]
+    ret
+
+.section .data
+pmm_free_count:
+    .dd #0
+
+pmm_tmp_ret:
+    .dd #0
+
+pmm_bitmap:
+    .times 512 .db #0

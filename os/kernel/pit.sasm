@@ -1,0 +1,46 @@
+.section .text
+
+pit_init:
+    ;; PIT channel 0, lobyte/hibyte, mode 3
+    mov %al, #0x36
+    out #0x43, %al
+
+    ;; divisor = 1193182 / 100 = 11931 (0x2E9B)
+    mov %ax, #0x2E9B
+    out #0x40, %al
+    shr %ax, #8
+    out #0x40, %al
+    ret
+
+pit_irq_handler:
+    pusha
+    mov %eax, [pit_ticks]
+    inc %eax
+    mov [pit_ticks], %eax
+
+    call scheduler_tick
+
+    mov %al, #0x20
+    out #0x20, %al
+    popa
+    ret
+
+sleep:
+    ;; EBX = ticks to wait
+    pusha
+    mov %eax, [pit_ticks]
+    add %eax, %ebx
+.wait:
+    mov %edx, [pit_ticks]
+    cmp %edx, %eax
+    jb .wait
+    popa
+    ret
+
+pit_get_ticks:
+    mov %eax, [pit_ticks]
+    ret
+
+.section .data
+pit_ticks:
+    .dd #0

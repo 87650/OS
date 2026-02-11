@@ -1,0 +1,82 @@
+;; userland svsh sample (for SovietFS image)
+.bits 32
+.org #0x00000000
+
+start:
+    mov %ebx, banner
+    mov %ecx, #0x0A
+    mov %eax, #0x01
+    int #0x80
+
+.loop:
+    mov %ebx, prompt
+    mov %ecx, #0x0F
+    mov %eax, #0x01
+    int #0x80
+
+    mov %ebx, line
+    mov %ecx, #120
+    mov %eax, #0x02
+    int #0x80
+
+    mov %esi, line
+    mov %edi, cmd_exit
+    call streq
+    cmp %eax, #1
+    je .done
+
+    mov %ebx, line
+    mov %ecx, #0x07
+    mov %eax, #0x01
+    int #0x80
+
+    mov %ebx, nl
+    mov %ecx, #0x07
+    mov %eax, #0x01
+    int #0x80
+
+    jmp .loop
+
+.done:
+    mov %ebx, bye
+    mov %ecx, #0x0A
+    mov %eax, #0x01
+    int #0x80
+
+    mov %eax, #0x03
+    int #0x80
+
+halt:
+    hlt
+    jmp halt
+
+streq:
+.next:
+    mov %al, [%esi]
+    mov %dl, [%edi]
+    cmp %al, %dl
+    jne .no
+    cmp %al, #0
+    je .yes
+    inc %esi
+    inc %edi
+    jmp .next
+.yes:
+    mov %eax, #1
+    ret
+.no:
+    xor %eax, %eax
+    ret
+
+banner:
+    .db "svsh user task online", #0x0A, #0
+prompt:
+    .db "svsh(user)> ", #0
+cmd_exit:
+    .db "exit", #0
+bye:
+    .db "bye", #0x0A, #0
+nl:
+    .db #0x0A, #0
+line:
+    .times 128 .db #0

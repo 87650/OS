@@ -1,0 +1,94 @@
+.section .text
+
+pic_init:
+    ;; Start initialization
+    mov %al, #0x11
+    out #0x20, %al
+    out #0xA0, %al
+
+    ;; Remap offsets
+    mov %al, #0x20
+    out #0x21, %al
+    mov %al, #0x28
+    out #0xA1, %al
+
+    ;; Wiring
+    mov %al, #0x04
+    out #0x21, %al
+    mov %al, #0x02
+    out #0xA1, %al
+
+    ;; 8086 mode
+    mov %al, #0x01
+    out #0x21, %al
+    out #0xA1, %al
+
+    ;; Unmask timer + keyboard on master, keep slave masked.
+    mov %al, #0xFC
+    out #0x21, %al
+    mov %al, #0xFF
+    out #0xA1, %al
+    ret
+
+pic_mask_irq:
+    ;; AL = irq number
+    cmp %al, #8
+    jb .master
+
+    sub %al, #8
+    mov %cl, %al
+    mov %al, #1
+    shl %al, %cl
+    mov %bl, %al
+    in %al, #0xA1
+    or %al, %bl
+    out #0xA1, %al
+    ret
+
+.master:
+    mov %cl, %al
+    mov %al, #1
+    shl %al, %cl
+    mov %bl, %al
+    in %al, #0x21
+    or %al, %bl
+    out #0x21, %al
+    ret
+
+pic_unmask_irq:
+    ;; AL = irq number
+    cmp %al, #8
+    jb .master
+
+    sub %al, #8
+    mov %cl, %al
+    mov %al, #1
+    shl %al, %cl
+    not %al
+    mov %bl, %al
+    in %al, #0xA1
+    and %al, %bl
+    out #0xA1, %al
+    ret
+
+.master:
+    mov %cl, %al
+    mov %al, #1
+    shl %al, %cl
+    not %al
+    mov %bl, %al
+    in %al, #0x21
+    and %al, %bl
+    out #0x21, %al
+    ret
+
+pic_send_eoi:
+    ;; AL = irq number
+    cmp %al, #8
+    jb .master_only
+    mov %al, #0x20
+    out #0xA0, %al
+.master_only:
+    mov %al, #0x20
+    out #0x20, %al
+    ret

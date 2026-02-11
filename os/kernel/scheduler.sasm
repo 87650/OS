@@ -1,0 +1,139 @@
+.section .text
+
+.equ TASK_MAX #16
+.equ TASK_RUNNING #1
+.equ TASK_READY #2
+.equ TASK_BLOCKED #3
+.equ TASK_TERMINATED #4
+
+scheduler_init:
+    mov [task_count], #1
+    mov [current_task], #0
+    mov [task_state], #TASK_RUNNING
+    mov [task_entry], idle_task
+    ret
+
+scheduler_tick:
+    mov %eax, [task_count]
+    cmp %eax, #0
+    je .done
+
+    mov %edx, [current_task]
+    inc %edx
+    cmp %edx, %eax
+    jb .store
+    xor %edx, %edx
+.store:
+    mov [current_task], %edx
+.done:
+    ret
+
+task_create:
+    ;; EBX = entry point, ECX = name pointer
+    mov %eax, [task_count]
+    cmp %eax, TASK_MAX
+    jae .fail
+
+    mov %edx, %eax
+    shl %edx, #2
+    mov %edi, task_entry
+    add %edi, %edx
+    mov [%edi], %ebx
+
+    mov %edx, %eax
+    mov %edi, task_state
+    add %edi, %edx
+    mov %bl, #TASK_READY
+    mov [%edi], %bl
+
+    mov %edx, %eax
+    shl %edx, #4
+    mov %edi, task_name
+    add %edi, %edx
+
+    mov %esi, %ecx
+    mov %ecx, #15
+.copy_name:
+    mov %al, [%esi]
+    mov [%edi], %al
+    cmp %al, #0
+    je .finish_name
+    inc %esi
+    inc %edi
+    dec %ecx
+    jnz .copy_name
+    mov %al, #0
+    mov [%edi], %al
+
+.finish_name:
+    mov %eax, [task_count]
+    inc %eax
+    mov [task_count], %eax
+    dec %eax
+    ret
+
+.fail:
+    mov %eax, #0xFFFFFFFF
+    ret
+
+task_kill:
+    ;; EAX = task id
+    cmp %eax, #0
+    je .done
+
+    mov %edx, [task_count]
+    cmp %eax, %edx
+    jae .done
+
+    mov %edi, task_state
+    add %edi, %eax
+    mov %bl, #TASK_TERMINATED
+    mov [%edi], %bl
+.done:
+    ret
+
+task_list:
+    mov %esi, msg_tasks
+    mov %bl, #0x0F
+    call vga_print
+
+    mov %eax, [task_count]
+    call vga_print_dec
+
+    mov %esi, sched_msg_nl
+    mov %bl, #0x0F
+    call vga_print
+    ret
+
+task_current_id:
+    mov %eax, [current_task]
+    ret
+
+idle_task:
+.loop:
+    hlt
+    jmp .loop
+
+.section .data
+task_count:
+    .dd #0
+
+current_task:
+    .dd #0
+
+task_state:
+    .times TASK_MAX .db #0
+
+task_entry:
+    .times TASK_MAX .dd #0
+
+task_stack_ptr:
+    .times TASK_MAX .dd #0
+
+task_name:
+    .times 256 .db #0
+
+msg_tasks:
+    .db "Tasks: ", #0
+sched_msg_nl:
+    .db #0x0A, #0

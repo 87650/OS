@@ -1,0 +1,172 @@
+.section .text
+
+keyboard_init:
+    mov [kb_head], #0
+    mov [kb_tail], #0
+    ret
+
+keyboard_irq_handler:
+    pusha
+
+    in %al, #0x60
+    mov %bl, %al
+    cmp %bl, #0x80
+    jae .eoi
+
+    ;; lookup scancode in table
+    xor %ebx, %ebx
+    mov %bl, %al
+    mov %esi, scancode_table
+    add %esi, %ebx
+    mov %al, [%esi]
+    cmp %al, #0
+    jne .store
+
+    ;; fallback mapping for keypad digits and dot
+    mov %al, %bl
+    call kb_map_keypad
+    cmp %al, #0
+    je .eoi
+
+.store:
+    mov %ebx, [kb_head]
+    mov %edi, kb_buffer
+    add %edi, %ebx
+    mov [%edi], %al
+
+    inc %ebx
+    and %ebx, #63
+    mov [kb_head], %ebx
+
+.eoi:
+    mov %al, #0x20
+    out #0x20, %al
+    popa
+    ret
+
+kb_has_key:
+    mov %eax, [kb_head]
+    cmp %eax, [kb_tail]
+    je .empty
+    mov %eax, #1
+    ret
+.empty:
+    xor %eax, %eax
+    ret
+
+kb_read_char:
+.wait:
+    call kb_has_key
+    cmp %eax, #0
+    je .wait
+
+    mov %ebx, [kb_tail]
+    mov %esi, kb_buffer
+    add %esi, %ebx
+
+    xor %eax, %eax
+    mov %al, [%esi]
+
+    inc %ebx
+    and %ebx, #63
+    mov [kb_tail], %ebx
+    ret
+
+kb_map_keypad:
+    ;; AL = scancode, returns ASCII in AL or 0 if unknown
+    cmp %al, #0x47
+    je .kp7
+    cmp %al, #0x48
+    je .kp8
+    cmp %al, #0x49
+    je .kp9
+    cmp %al, #0x4B
+    je .kp4
+    cmp %al, #0x4C
+    je .kp5
+    cmp %al, #0x4D
+    je .kp6
+    cmp %al, #0x4F
+    je .kp1
+    cmp %al, #0x50
+    je .kp2
+    cmp %al, #0x51
+    je .kp3
+    cmp %al, #0x52
+    je .kp0
+    cmp %al, #0x53
+    je .kpdot
+    xor %eax, %eax
+    ret
+
+.kp0:
+    mov %al, #48
+    ret
+.kp1:
+    mov %al, #49
+    ret
+.kp2:
+    mov %al, #50
+    ret
+.kp3:
+    mov %al, #51
+    ret
+.kp4:
+    mov %al, #52
+    ret
+.kp5:
+    mov %al, #53
+    ret
+.kp6:
+    mov %al, #54
+    ret
+.kp7:
+    mov %al, #55
+    ret
+.kp8:
+    mov %al, #56
+    ret
+.kp9:
+    mov %al, #57
+    ret
+.kpdot:
+    mov %al, #46
+    ret
+
+.section .data
+kbd_shift:
+    .db #0
+
+kb_head:
+    .dd #0
+
+kb_tail:
+    .dd #0
+
+kb_buffer:
+    .times 64 .db #0
+
+;; simplified scancode set 1 (lowercase/no modifiers)
+scancode_table:
+    .db #0
+    .db #27
+    .db #49, #50, #51, #52, #53, #54, #55, #56
+    .db #57, #48
+    .db #45, #61
+    .db #8
+    .db #9
+    .db #113, #119, #101, #114, #116, #121, #117, #105, #111, #112
+    .db #91, #93
+    .db #13
+    .db #0
+    .db #97, #115, #100, #102, #103, #104, #106, #107, #108
+    .db #59, #39, #96
+    .db #0
+    .db #92
+    .db #122, #120, #99, #118, #98, #110, #109
+    .db #44, #46, #47
+    .db #0
+    .db #42
+    .db #0
+    .db #32
+    .times 70 .db #0

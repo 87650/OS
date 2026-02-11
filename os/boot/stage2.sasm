@@ -1,0 +1,208 @@
+;; SovietOS stage2 bootloader
+.bits 16
+.org #0x7E00
+
+.equ KERNEL_SEG #0x1000
+.equ FS_SEG #0x2000
+.equ KERNEL_LBA_START #16
+.equ KERNEL_SECTORS #112
+.equ FS_LBA_START #128
+.equ FS_SECTORS #128
+.equ KERNEL_LOAD_REAL #0x00010000
+.equ KERNEL_LOAD_PM #0x00100000
+.equ FS_LOAD_REAL #0x00020000
+.equ FS_LOAD_PM #0x00200000
+
+stage2_start:
+    cli
+    xor %ax, %ax
+    mov %ds, %ax
+    mov %es, %ax
+    mov %ss, %ax
+    mov %sp, #0x7E00
+    sti
+
+    mov [boot_drive], %dl
+
+    mov %si, msg_stage2
+    call bios_print
+
+    call detect_memory_e820
+    call enable_a20
+
+    mov %ax, KERNEL_SEG
+    mov %es, %ax
+    mov %si, KERNEL_LBA_START
+    mov %cx, KERNEL_SECTORS
+    call load_lba_span
+
+    mov %ax, FS_SEG
+    mov %es, %ax
+    mov %si, FS_LBA_START
+    mov %cx, FS_SECTORS
+    call load_lba_span
+
+    cli
+    lgdt [gdt_descriptor]
+
+    mov %eax, %cr0
+    or %eax, #0x00000001
+    mov %cr0, %eax
+
+    ;; far jump (operand-size override + JMP ptr16:32)
+    .db #0x66, #0xEA
+    .dd protected_mode_entry
+    .dw #0x0008
+
+load_lba_span:
+.next_sector:
+    cmp %cx, #0
+    je .done
+    push %cx
+    push %si
+    call read_one_sector_lba
+    pop %si
+    pop %cx
+
+    mov %ax, %es
+    add %ax, #0x0020
+    mov %es, %ax
+
+    inc %si
+    dec %cx
+    jmp .next_sector
+.done:
+    ret
+
+read_one_sector_lba:
+    pusha
+
+    ;; LBA in SI -> CHS for floppy 1.44M (18 spt, 2 heads)
+    xor %dx, %dx
+    mov %ax, %si
+    mov %bx, #18
+    div %bx
+
+    mov %cl, %dl
+    inc %cl
+
+    xor %dx, %dx
+    mov %bx, #2
+    div %bx
+
+    mov %ch, %al
+    mov %dh, %dl
+
+    mov %dl, [boot_drive]
+    mov %ah, #0x02
+    mov %al, #0x01
+    xor %bx, %bx
+    int #0x13
+    jb disk_error
+
+    popa
+    ret
+
+disk_error:
+    popa
+    mov %si, msg_disk_error
+    call bios_print
+    hlt
+    jmp disk_error
+
+detect_memory_e820:
+    pusha
+    xor %ebx, %ebx
+    mov %eax, #0x0000E820
+    mov %edx, #0x534D4150
+    mov %ecx, #24
+    mov %di, e820_buffer
+    int #0x15
+    popa
+    ret
+
+enable_a20:
+    in %al, #0x92
+    or %al, #0x02
+    out #0x92, %al
+    ret
+
+bios_print:
+    pusha
+.loop:
+    lodsb
+    cmp %al, #0
+    je .done
+    mov %ah, #0x0E
+    mov %bh, #0
+    mov %bl, #0x07
+    int #0x10
+    jmp .loop
+.done:
+    popa
+    ret
+
+boot_drive:
+    .db #0
+
+e820_buffer:
+    .times 24 .db #0
+
+msg_stage2:
+    .db "SovietOS stage2: loading kernel...", #0x0D, #0x0A, #0
+
+msg_disk_error:
+    .db "Disk read error in stage2", #0x0D, #0x0A, #0
+
+gdt_start:
+    ;; null descriptor
+    .dd #0x00000000
+    .dd #0x00000000
+
+    ;; code descriptor: base=0, limit=4GB, 32-bit, execute/read
+    .dw #0xFFFF
+    .dw #0x0000
+    .db #0x00
+    .db #0x9A
+    .db #0xCF
+    .db #0x00
+
+    ;; data descriptor: base=0, limit=4GB, 32-bit, read/write
+    .dw #0xFFFF
+    .dw #0x0000
+    .db #0x00
+    .db #0x92
+    .db #0xCF
+    .db #0x00
+
+gdt_end:
+
+gdt_descriptor:
+    .dw gdt_end - gdt_start - #1
+    .dd gdt_start
+
+.bits 32
+protected_mode_entry:
+    mov %ax, #0x10
+    mov %ds, %ax
+    mov %es, %ax
+    mov %fs, %ax
+    mov %gs, %ax
+    mov %ss, %ax
+
+    mov %esp, #0x00090000
+
+    ;; copy kernel from temporary real-mode buffer to 1MB
+    mov %esi, KERNEL_LOAD_REAL
+    mov %edi, KERNEL_LOAD_PM
+    mov %ecx, KERNEL_SECTORS * #512
+    cld
+    rep movsb
+
+    ;; copy SovietFS image to 2MB
+    mov %esi, FS_LOAD_REAL
+    mov %edi, FS_LOAD_PM
+    mov %ecx, FS_SECTORS * #512
+    rep movsb
+
+    jmp KERNEL_LOAD_PM
